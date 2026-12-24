@@ -89,6 +89,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
 .hold { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden; }
 .hold div { height: 100%; width: 0; background: var(--good); }
 .rtbtns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.btn.big { padding: .8rem 1.4rem; font-size: 1.05rem; }
+#rtIdle, #rtRun { display: grid; gap: 1rem; }
+.steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; color: var(--ink-dim); max-width: 60ch; }
+.steps b { color: var(--ink); }
+.ends { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.end { display: grid; gap: .35rem; justify-items: start; background: var(--surface-2); border-radius: 9px; padding: .7rem .8rem; }
+.end small, .phase { font: .68rem var(--font-mono); letter-spacing: .08em; color: var(--ink-faint); margin: 0; text-transform: uppercase; }
+.end b { font: 700 1.8rem/1 var(--font-display); }
+#rtDone { margin: 0; font-weight: 700; color: var(--good); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: .5rem; padding: .6rem .8rem; border-radius: 9px; background: var(--accent-soft); }
+.banner span { flex: 1; min-width: 12rem; }
 </style>
 </head>
 <body>
@@ -113,6 +124,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
       </div>
     </div>
     <p id="msg" role="status"></p>
+    <div class="banner" id="rangeBanner" hidden><span><b>New here?</b> Find your range first so the exercises fit your voice.</span><button class="btn" id="bannerBtn">Test my range</button></div>
   </div>
   <section id="setup" hidden>
     <header><h1>Settings</h1><button class="btn" id="doneBtn">Done</button></header>
@@ -121,11 +133,27 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
   <section id="range" hidden>
     <header><h1>Range test</h1><button class="btn ghost" id="rtClose">Close</button></header>
     <div class="panel">
-      <p id="rtSay"></p>
-      <div class="rtbig"><div><small>SING</small><b id="rtTarget">–</b></div><div><small>YOU</small><b id="rtYou">–</b></div></div>
-      <div class="hold" aria-hidden="true"><div id="rtHold"></div></div>
+      <div id="rtIdle">
+        <ol class="steps">
+          <li><b>Hum any comfortable note</b> and hold it. That's where the test starts.</li>
+          <li><b>Copy each note it plays</b> and hold it until the green bar fills. Each one is a little higher.</li>
+          <li><b>When a note is out of reach,</b> press <i>Too high</i>. Then it does the same going down.</li>
+        </ol>
+        <div class="ends">
+          <div class="end"><small>TOP</small><b id="rtTopVal">–</b><button class="btn ghost" id="rtTopBtn">Find my top</button></div>
+          <div class="end"><small>BOTTOM</small><b id="rtBotVal">–</b><button class="btn ghost" id="rtBotBtn">Find my bottom</button></div>
+        </div>
+        <button class="btn big" id="rtGo">Test my whole range</button>
+      </div>
+      <div id="rtRun" hidden>
+        <p class="phase" id="rtPhase"></p>
+        <p id="rtSay"></p>
+        <div class="rtbig"><div><small id="rtSingLbl">SING</small><b id="rtTarget">–</b></div><div><small>YOU</small><b id="rtYou">–</b></div></div>
+        <div class="hold" aria-hidden="true"><div id="rtHold"></div></div>
+        <div class="rtbtns"><button class="btn big" id="rtSkip">Too high · that's my top</button><button class="btn ghost" id="rtStop">Stop</button></div>
+      </div>
+      <p id="rtDone" hidden></p>
       <canvas id="rtKeys" class="keys" style="cursor:default" aria-label="Keyboard showing the range found so far"></canvas>
-      <div class="rtbtns"><button class="btn" id="rtGo">Begin</button><button class="btn ghost" id="rtSkip" hidden>That's my top</button></div>
     </div>
   </section>
 </div>
@@ -135,7 +163,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
 /* ---------- settings ---------- */
 const VOICES_INIT = { bass:[40,60], baritone:[43,64], tenor:[48,67], alto:[53,74], soprano:[60,79] };
 const DEFAULTS = { bpm:60, ts:"7/4", root:"F#", mode:"mixolydian", voice:"tenor", len:"1", phrase:"4", breath:"3", leap:"5",
-  showInt:true, showName:false, look:"6", guideVol:45, guideLen:35, headphones:false, clickVol:25, ptingVol:50, tol:40, anyOct:true, clef:"auto", rangeLo:null, rangeHi:null,
+  showInt:true, showName:false, look:"6", guideVol:45, guideLen:35, headphones:false, clickVol:25, ptingVol:50, sound:"reed", tol:40, anyOct:true, clef:"auto", rangeLo:null, rangeHi:null,
   pattern:"updown", step:"1", rand:0, drone:false, droneVol:30 };
 const S = Object.assign({}, DEFAULTS);
 try { Object.assign(S, JSON.parse(localStorage.getItem("sightline.v1") || "{}")); } catch {}
@@ -176,6 +204,7 @@ const CONTROLS = [
     {k:"look",t:"seg",l:"Beats of look-ahead",o:{4:"4",6:"6",8:"8",12:"12"},live:1},
   ]],
   ["Sound", [
+    {k:"sound",t:"seg",l:"Guide note sound",o:{reed:"Reed",organ:"Organ",soft:"Soft"},live:1,demo:1},
     {k:"guideVol",t:"range",l:"Guide note volume",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
     {k:"guideLen",t:"range",l:"Guide note length",min:10,max:100,step:5,f:v=>S.headphones||v<=60?v+"% of note":"60% · no headphones",live:1},
     {k:"headphones",t:"check",l:"I'm wearing headphones",live:1},
@@ -317,6 +346,25 @@ function tone(freq,t,dur,vol,type) {
   g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+a); g.gain.setValueAtTime(vol,t+dur-r); g.gain.linearRampToValueAtTime(0,t+dur);
   o.start(t); o.stop(t+dur+.02);
 }
+// guide voice: a fixed set of overtones, then a lowpass that follows the pitch so high notes don't get shrill
+const waves={};
+function wave(kind) {
+  if (waves[kind]) return waves[kind];
+  const N=24, re=new Float32Array(N+1), im=new Float32Array(N+1);
+  for (let n=1;n<=N;n++) im[n]=kind==="organ"?([1,2,3,4,6,8].includes(n)?[1,.7,.45,.38,.22,.18][[1,2,3,4,6,8].indexOf(n)]:0):
+    (n%2?1:.72)/Math.pow(n,.85);
+  return waves[kind]=ctx.createPeriodicWave(re,im);
+}
+function voice(freq,t,dur,vol) {
+  if (S.sound==="soft") { tone(freq,t,dur,vol,"triangle"); tone(freq*2,t,dur,vol*.16,"sine"); return; }
+  const o=ctx.createOscillator(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+  o.setPeriodicWave(wave(S.sound)); o.frequency.value=freq;
+  f.type="lowpass"; f.frequency.value=Math.min(6000,freq*(S.sound==="organ"?10:7)); f.Q.value=.7;
+  o.connect(f); f.connect(g); g.connect(master);
+  const v=vol*(S.sound==="organ"?.55:.6), a=Math.min(.035,dur/4), r=Math.min(.08,dur/3);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(v,t+a); g.gain.setValueAtTime(v,t+dur-r); g.gain.linearRampToValueAtTime(0,t+dur);
+  o.start(t); o.stop(t+dur+.02);
+}
 function click(t,accent,vol) {
   const g=ctx.createGain(), o=ctx.createOscillator(); o.type="square"; o.frequency.value=accent?1900:1300; o.connect(g); g.connect(master);
   g.gain.setValueAtTime(vol*.28,t); g.gain.exponentialRampToValueAtTime(.0005,t+.035); o.start(t); o.stop(t+.04);
@@ -353,7 +401,7 @@ function schedule() {
     it.sched=true; if (t<now-.05) continue;
     let frac=S.guideLen/100; if (!S.headphones) frac=Math.min(frac,.6);
     const dur=Math.max(.12,it.len*T.spb*frac), vol=S.guideVol/100;
-    if (vol>0) { const hz=440*2**((it.midi-69)/12); tone(hz,t,dur,vol*.32,"triangle"); tone(hz*2,t,dur,vol*.05,"sine"); it.guideUntil=t+dur; }
+    if (vol>0) { const hz=440*2**((it.midi-69)/12); voice(hz,t,dur,vol*.32); it.guideUntil=t+dur; }
   }
 }
 setInterval(schedule,25);
@@ -654,7 +702,7 @@ function buildRangePanel(root) {
   document.querySelectorAll("#segPart button").forEach(b=>b.onclick=()=>{ const [a,c]=partRange(b.dataset.v); setSection(a,c,true); });
   document.querySelectorAll("#segVoice button").forEach(b=>b.onclick=()=>{ S.voice=b.dataset.v; const [a,c]=VOICES_INIT[S.voice]; setSection(a,c,true); });
   document.querySelectorAll("#segClef button").forEach(b=>b.onclick=()=>{ S.clef=b.dataset.v; save(); rebuild(); updateRangeUI(); });
-  $("testBtn").onclick=()=>{ location.hash="range"; };
+  $("testBtn").onclick=()=>{ RT.back="setup"; location.hash="range"; };
   const k=$("keys"); let drag=null;
   k.addEventListener("pointerdown",e=>{
     const r=k.getBoundingClientRect(), x=e.clientX-r.left, pos=keyGeom(r.width), a=pos[S.lo][0], b=pos[S.hi][1], m=midiAtX(x,r.width);
@@ -673,58 +721,96 @@ function buildRangePanel(root) {
   updateRangeUI();
 }
 
-const RT={active:false,phase:null};
-const RT_INTRO="It plays a note; you sing it back and hold it. Each note is a step higher until one is out of reach, then it goes down the same way. Sing full but don't strain. Takes about a minute.";
-const rtFound=()=>{ const lo=RT.lo??(RT.hi!=null?RT.start:null), hi=RT.hi??(RT.lo!=null?RT.start-2:null); return [lo,hi]; };
-async function rtBegin() {
+const RT={active:false,phase:null,back:"setup"};
+const HUM=.8, HOLD=.6;
+async function rtBegin(plan) {
   if (T.run) stop(); audio();
-  if (!(await startMic())) { $("rtSay").textContent="The test needs the microphone. Allow it for this site in your browser's site settings, then press Begin again."; return; }
-  const [lo,hi]=userRange();
-  Object.assign(RT,{active:true,phase:"up",start:Math.round((lo+hi)/2),lo:null,hi:null,fails:0});
-  RT.target=RT.start; rtStep();
+  $("rtDone").hidden=true;
+  if (!(await startMic())) { $("rtDone").hidden=false; $("rtDone").textContent="The test needs the microphone. Allow it for this site in your browser's site settings, then try again."; return; }
+  Object.assign(RT,{active:true,plan,pi:0,phase:"hum",start:null,lo:null,hi:null,last:null,fails:0,refine:false,good:0,from:0,until:Infinity,steps:0});
+  rtUI();
+}
+function rtStartDir() {
+  const dir=RT.plan[RT.pi]; RT.phase=dir; RT.fails=0; RT.refine=false; RT.steps=0;
+  RT.last=RT.start; RT.target=RT.start+(dir==="up"?2:-2);
+  if (dir==="up") RT.hi=RT.start; else RT.lo=RT.start;
+  rtStep();
 }
 function rtStep() {
   const t=ctx.currentTime+.08, hz=440*2**((RT.target-69)/12);
-  tone(hz,t,.9,.3,"triangle"); tone(hz*2,t,.9,.04,"sine");
+  voice(hz,t,.9,.3);
   RT.from=t+1.05; RT.until=RT.from+4; RT.good=0; rtUI();
 }
 function rtTick(t,dt) {
-  if (t<RT.from) return;
-  const m=mic.midi; if (m!=null&&Math.abs(m-RT.target)<=.5) RT.good+=dt;
-  if (RT.good>=.6) {
-    if (RT.phase==="up") RT.hi=Math.max(RT.hi??-1,RT.target); else RT.lo=Math.min(RT.lo??999,RT.target);
-    pting(); RT.fails=0; RT.target+=RT.phase==="up"?2:-2;
-    if (RT.target<KLO-4||RT.target>KHI+4) rtNextPhase(); else rtStep();
-  } else if (t>RT.until) { if (++RT.fails<2) rtStep(); else rtNextPhase(); }
-}
-function rtNextPhase() { if (RT.phase==="up") { RT.phase="down"; RT.fails=0; RT.target=RT.start-2; rtStep(); } else rtFinish(); }
-function rtFinish() {
-  RT.active=false; RT.phase="done"; const [lo,hi]=rtFound();
-  if (lo==null) $("rtSay").textContent="I couldn't hear you match any notes. Turn on the Tuner on the main screen to check the mic hears you, then try again.";
-  else {
-    S.rangeLo=Math.max(KLO,lo); S.rangeHi=Math.min(KHI,hi); setSection(S.rangeLo,S.rangeHi,true);
-    $("rtSay").textContent=`Your range: ${mName(lo)} to ${mName(hi)}, ${hi-lo} semitones. Exercises now use all of it. Narrow it to low, mid or high in Settings › Range.`;
+  const m=mic.midi;
+  if (RT.phase==="hum") {
+    if (m!=null&&RT.humNote!=null&&Math.abs(m-RT.humNote)<=.5) RT.good+=dt; else { RT.good=0; RT.humNote=m; }
+    if (RT.good>=HUM) { RT.start=Math.round(RT.humNote); pting(); RT.good=0; setTimeout(rtStartDir,350); RT.phase="wait"; rtUI(); }
+    return;
   }
+  if (RT.phase!=="up"&&RT.phase!=="down"||t<RT.from) return;
+  if (m!=null&&Math.abs(m-RT.target)<=.5) RT.good+=dt;
+  const up=RT.phase==="up";
+  if (RT.good>=HOLD) {
+    if (up) RT.hi=Math.max(RT.hi,RT.target); else RT.lo=Math.min(RT.lo,RT.target);
+    pting(); RT.fails=0; RT.steps++; RT.last=RT.target;
+    if (RT.refine) return rtEndDir();
+    RT.target+=up?2:-2;
+    if (RT.target<KLO-4||RT.target>KHI+4) rtEndDir(); else rtStep();
+  } else if (t>RT.until) {
+    if (++RT.fails<2) return rtStep();
+    // missed a whole step twice: try the half step in between once before stopping
+    if (!RT.refine&&Math.abs(RT.target-RT.last)===2) { RT.refine=true; RT.fails=1; RT.target=RT.last+(up?1:-1); rtStep(); }
+    else rtEndDir();
+  }
+}
+function rtEndDir() {
+  const [lo,hi]=userRange();
+  if (RT.phase==="up") { S.rangeHi=Math.min(KHI,RT.hi); if (S.rangeLo==null) S.rangeLo=Math.min(lo,S.rangeHi-5); }
+  else { S.rangeLo=Math.max(KLO,RT.lo); if (S.rangeHi==null) S.rangeHi=Math.max(hi,S.rangeLo+5); }
+  save();
+  if (++RT.pi<RT.plan.length) { RT.phase="wait"; rtUI(); setTimeout(()=>{ if (RT.active) rtStartDir(); },900); }
+  else rtFinish();
+}
+function rtFinish() {
+  RT.active=false; RT.phase="done";
+  setSection(S.rangeLo,S.rangeHi,true); updateRangeBanner();
+  $("rtDone").hidden=false;
+  $("rtDone").textContent=`Your range: ${mName(S.rangeLo)} to ${mName(S.rangeHi)}. Exercises now use all of it. Narrow it to low, mid or high in Settings › Range.`;
   rtUI();
 }
-function rtStop() { RT.active=false; RT.phase=null; $("rtSay").textContent=RT_INTRO; rtUI(); }
+function rtStop() { RT.active=false; RT.phase=null; rtUI(); }
 function rtUI() {
-  $("rtTarget").textContent=RT.active?mName(RT.target):"–";
-  $("rtGo").textContent=RT.active?"Stop":RT.phase==="done"?"Test again":"Begin";
-  $("rtSkip").hidden=!RT.active; $("rtSkip").textContent=RT.phase==="up"?"That's my top":"That's my bottom";
-  if (RT.active) $("rtSay").textContent=(RT.phase==="up"?"Going up. ":"Going down. ")+"Listen, then sing it back and hold it until the bar fills.";
+  $("rtIdle").hidden=RT.active; $("rtRun").hidden=!RT.active;
+  $("rtTopVal").textContent=S.rangeHi!=null?mName(S.rangeHi):"–"; $("rtBotVal").textContent=S.rangeLo!=null?mName(S.rangeLo):"–";
+  $("rtGo").textContent=S.rangeLo!=null?"Test my whole range again":"Test my whole range";
+  if (!RT.active) return;
+  const dir=RT.plan[RT.pi], up=dir==="up", n=RT.plan.length;
+  $("rtPhase").textContent=(n>1?`Step ${RT.pi+1} of 2 · `:"")+(up?"Finding your top":"Finding your bottom");
+  $("rtSkip").textContent=up?"Too high · that's my top":"Too low · that's my bottom";
+  $("rtSkip").hidden=RT.phase==="hum"||RT.phase==="wait";
+  if (RT.phase==="hum") { $("rtSingLbl").textContent="HUM"; $("rtTarget").textContent="any note"; $("rtSay").textContent="Hum or sing any comfortable note and hold it steady."; }
+  else if (RT.phase==="wait") { $("rtSingLbl").textContent="SING"; $("rtTarget").textContent="…"; $("rtSay").textContent=RT.pi>0&&RT.start!=null?"Got it. Now going the other way.":"Got it. Get ready to copy the notes."; }
+  else { $("rtSingLbl").textContent="SING"; $("rtTarget").textContent=mName(RT.target);
+    $("rtSay").textContent=(RT.fails?"Try once more. ":"")+"Listen, then sing it back and hold it until the bar fills."+(RT.steps>=2?(up?" Out of reach? Press Too high.":" Out of reach? Press Too low."):""); }
 }
 function rtLive() {
   const m=mic.on?mic.midi:null;
   $("rtYou").textContent=m==null?"–":mName(Math.round(m));
-  $("rtHold").style.width=(RT.active&&ctx&&ctx.currentTime>=RT.from?Math.min(1,RT.good/.6)*100:0)+"%";
-  const [lo,hi]=RT.phase?rtFound():[S.rangeLo,S.rangeHi];
-  drawKeys($("rtKeys"),{tLo:lo,tHi:hi,mark:RT.active?RT.target:null,you:m});
+  const need=RT.phase==="hum"?HUM:HOLD, show=RT.active&&(RT.phase==="hum"||(ctx&&ctx.currentTime>=RT.from&&RT.phase!=="wait"));
+  $("rtHold").style.width=(show?Math.min(1,RT.good/need)*100:0)+"%";
+  const lo=RT.active?(RT.lo??S.rangeLo):S.rangeLo, hi=RT.active?(RT.hi??S.rangeHi):S.rangeHi;
+  drawKeys($("rtKeys"),{tLo:lo!=null&&hi!=null?lo:null,tHi:hi,mark:RT.active&&(RT.phase==="up"||RT.phase==="down")?RT.target:null,you:m});
 }
-$("rtSay").textContent=RT_INTRO;
-$("rtGo").onclick=()=>RT.active?rtStop():rtBegin();
-$("rtSkip").onclick=()=>rtNextPhase();
-$("rtClose").onclick=()=>{ location.hash="setup"; };
+function updateRangeBanner() { $("rangeBanner").hidden=S.rangeLo!=null; }
+$("rtGo").onclick=()=>rtBegin(["up","down"]);
+$("rtTopBtn").onclick=()=>rtBegin(["up"]);
+$("rtBotBtn").onclick=()=>rtBegin(["down"]);
+$("rtSkip").onclick=()=>{ if (RT.phase==="up"||RT.phase==="down") rtEndDir(); };
+$("rtStop").onclick=rtStop;
+$("bannerBtn").onclick=()=>{ RT.back=""; location.hash="range"; };
+updateRangeBanner(); rtUI();
+$("rtClose").onclick=()=>{ location.hash=RT.back; RT.back="setup"; };
 
 /* ---------- transport ---------- */
 function say(s) { $("msg").textContent=s; }
@@ -778,7 +864,7 @@ function buildControls() {
     const p=document.createElement("section"); p.className="panel"; p.innerHTML=`<h2>${title}</h2>`;
     for (const c of items) {
       const d=document.createElement("div"); d.className="ctl"; const id="c-"+c.k;
-      const changed=()=>{ save(); refresh.forEach(f=>f()); if (c.k==="bpm") setTempo(); if (!c.live) rebuild(); updateDrone(); };
+      const changed=()=>{ save(); refresh.forEach(f=>f()); if (c.demo) { audio(); voice(220,ctx.currentTime+.03,.7,.3); } if (c.k==="bpm") setTempo(); if (!c.live) rebuild(); updateDrone(); };
       const L=typeof c.l==="function"?c.l():c.l, O=typeof c.o==="function"?c.o():c.o;
       if (c.t==="custom") { c.build(p); continue; }
       if (c.t==="range") {

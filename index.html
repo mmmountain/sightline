@@ -90,6 +90,26 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
 .hold div { height: 100%; width: 0; background: var(--good); }
 .rtbtns { display: flex; gap: .5rem; flex-wrap: wrap; }
 .btn.big { padding: .8rem 1.4rem; font-size: 1.05rem; }
+.btn[disabled] { opacity: .4; pointer-events: none; }
+.setbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .8rem; }
+.setbar .seg { flex: 0 1 18rem; }
+#groups.basic .adv { display: none; }
+#intro .panel { max-width: 640px; margin: 0 auto; gap: 1rem; }
+#intro h2 { font: 700 1.6rem/1.15 var(--font-display); margin: 0; text-wrap: balance; }
+#inBody { color: var(--ink-dim); display: grid; gap: .6rem; font-size: 1.02rem; }
+#inBody p { margin: 0; } #inBody ul { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; } #inBody b { color: var(--ink); }
+#inLive { display: grid; gap: .8rem; }
+.inprompt { font: 700 clamp(3rem, 14vw, 5rem)/1 "JetBrains Mono", monospace; color: var(--accent); }
+.tunebar { position: relative; height: 34px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.tunebar em { position: absolute; left: calc(50% - 9%); width: 18%; top: 0; bottom: 0; background: var(--good); opacity: .18; }
+.tunebar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--good); }
+.tunebar i { position: absolute; top: 50%; transform: translateY(-50%); font: .68rem var(--font-mono); color: var(--ink-faint); text-transform: uppercase; letter-spacing: .06em; }
+.tunebar.level em, .tunebar.level::after, .tunebar.level i { display: none; }
+.tunebar i.lo { left: .6rem; } .tunebar i.hi { right: .6rem; }
+#inMark { position: absolute; top: 5px; bottom: 5px; width: 10px; margin-left: -5px; border-radius: 5px; background: var(--accent); left: 50%; transition: left .08s linear; }
+#inMark[hidden] { display: none; }
+.coach { margin: 0; font: 700 1.15rem var(--font-display); min-height: 1.5em; }
+.coach.ok { color: var(--good); }
 #rtIdle, #rtRun { display: grid; gap: 1rem; }
 .steps { margin: 0; padding-left: 1.3rem; display: grid; gap: .5rem; color: var(--ink-dim); max-width: 60ch; }
 .steps b { color: var(--ink); }
@@ -124,11 +144,30 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: .2rem 0;
       </div>
     </div>
     <p id="msg" role="status"></p>
-    <div class="banner" id="rangeBanner" hidden><span><b>New here?</b> Find your range first so the exercises fit your voice.</span><button class="btn" id="bannerBtn">Test my range</button></div>
+    <div class="banner" id="rangeBanner" hidden><span id="bannerTxt"></span><button class="btn" id="bannerBtn"></button></div>
   </div>
   <section id="setup" hidden>
     <header><h1>Settings</h1><button class="btn" id="doneBtn">Done</button></header>
+    <div class="setbar"><div class="seg" role="group" id="segLevel"><button type="button" data-v="basic">Basic</button><button type="button" data-v="all">All settings</button></div>
+      <button class="btn ghost" id="walkBtn" type="button">Replay walkthrough</button></div>
     <div class="groups" id="groups"></div>
+  </section>
+  <section id="intro" hidden>
+    <header><h1>Getting started</h1><button class="btn ghost" id="inSkip">Skip</button></header>
+    <div class="panel intro">
+      <p class="phase" id="inStep"></p>
+      <h2 id="inTitle"></h2>
+      <div id="inBody"></div>
+      <div id="inLive" hidden>
+        <div class="inprompt" id="inPrompt" hidden></div>
+        <div class="rtbig"><div><small id="inTLbl">SING</small><b id="inTarget">–</b></div><div><small>YOU</small><b id="inYou">–</b></div></div>
+        <div class="tunebar" aria-hidden="true"><i class="lo">lower</i><i class="hi">higher</i><span id="inMark"></span><em></em></div>
+        <p class="coach" id="inCoach" role="status"></p>
+        <div class="hold" aria-hidden="true"><div id="inHold"></div></div>
+        <canvas id="inKeys" class="keys" style="cursor:default;height:72px" aria-hidden="true"></canvas>
+      </div>
+      <div class="rtbtns" id="inBtns"></div>
+    </div>
   </section>
   <section id="range" hidden>
     <header><h1>Range test</h1><button class="btn ghost" id="rtClose">Close</button></header>
@@ -187,35 +226,35 @@ const lab = o => Object.fromEntries(Object.entries(o).map(([k,v]) => [k,v.n]));
 const CONTROLS = [
   ["Music", [
     {k:"bpm",t:"range",l:"Tempo",min:30,max:200,step:1,f:v=>v+" bpm",live:1},
-    {k:"ts",t:"select",l:"Time signature",o:Object.fromEntries(TS.map(x=>[x,x]))},
+    {adv:1,k:"ts",t:"select",l:"Time signature",o:Object.fromEntries(TS.map(x=>[x,x]))},
     {t:"custom",build:buildKeyControls},
   ]],
   ["Exercise", [
-    {k:"len",t:"seg",l:"Note length (beats)",o:{1:"1",2:"2",3:"3",4:"4",mix:"Mix"}},
-    {k:"phrase",t:"seg",l:"Notes between breaths",o:{2:"2",3:"3",4:"4",6:"6",8:"8"}},
-    {k:"breath",t:"seg",l:"Breath (beats of rest)",o:{0:"0",1:"1",2:"2",3:"3",4:"4"}},
+    {adv:1,k:"len",t:"seg",l:"Note length (beats)",o:{1:"1",2:"2",3:"3",4:"4",mix:"Mix"}},
+    {adv:1,k:"phrase",t:"seg",l:"Notes between breaths",o:{2:"2",3:"3",4:"4",6:"6",8:"8"}},
+    {adv:1,k:"breath",t:"seg",l:"Breath (beats of rest)",o:{0:"0",1:"1",2:"2",3:"3",4:"4"}},
     {k:"pattern",t:"seg",l:"Pattern",o:{updown:"Up & down",up:"Up",down:"Down",random:"Random"}},
     {k:"step",t:"seg",l:()=>S.key==="none"?"Step size (semitones)":"Step size (scale steps)",
       o:()=>S.key==="none"?{1:"1",2:"2",3:"3",4:"4",5:"5",7:"7"}:{1:"2nds",2:"3rds",3:"4ths",4:"5ths",5:"6ths",7:"Oct"}},
-    {k:"rand",t:"range",l:"Randomness",min:0,max:100,step:5,f:v=>v==0?"Exact pattern":v==100?"Fully random":v+"%"},
-    {k:"leap",t:"seg",l:"Largest random leap (semitones)",o:{2:"2",3:"3",5:"5",7:"7",12:"12"}},
+    {adv:1,k:"rand",t:"range",l:"Randomness",min:0,max:100,step:5,f:v=>v==0?"Exact pattern":v==100?"Fully random":v+"%"},
+    {adv:1,k:"leap",t:"seg",l:"Largest random leap (semitones)",o:{2:"2",3:"3",5:"5",7:"7",12:"12"}},
     {k:"showInt",t:"check",l:"Show the interval (↑2 ↓3)",live:1},
     {k:"showName",t:"check",l:"Show the note name (F♯)",live:1},
-    {k:"look",t:"seg",l:"Beats of look-ahead",o:{4:"4",6:"6",8:"8",12:"12"},live:1},
+    {adv:1,k:"look",t:"seg",l:"Beats of look-ahead",o:{4:"4",6:"6",8:"8",12:"12"},live:1},
   ]],
   ["Sound", [
     {k:"sound",t:"seg",l:"Guide note sound",o:{reed:"Reed",organ:"Organ",soft:"Soft"},live:1,demo:1},
     {k:"guideVol",t:"range",l:"Guide note volume",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
-    {k:"guideLen",t:"range",l:"Guide note length",min:10,max:100,step:5,f:v=>S.headphones||v<=60?v+"% of note":"60% · no headphones",live:1},
+    {adv:1,k:"guideLen",t:"range",l:"Guide note length",min:10,max:100,step:5,f:v=>S.headphones||v<=60?v+"% of note":"60% · no headphones",live:1},
     {k:"headphones",t:"check",l:"I'm wearing headphones",live:1},
-    {k:"drone",t:"check",l:"Drone on the home note",live:1},
-    {k:"droneVol",t:"range",l:"Drone volume",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
-    {k:"clickVol",t:"range",l:"Metronome",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
-    {k:"ptingVol",t:"range",l:"Pting",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
+    {adv:1,k:"drone",t:"check",l:"Drone on the home note",live:1},
+    {adv:1,k:"droneVol",t:"range",l:"Drone volume",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
+    {adv:1,k:"clickVol",t:"range",l:"Metronome",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
+    {adv:1,k:"ptingVol",t:"range",l:"Pting",min:0,max:100,step:1,f:v=>v?v+"%":"Off",live:1},
   ]],
   ["Scoring", [
-    {k:"tol",t:"range",l:"In tune within",min:10,max:100,step:5,f:v=>"±"+v+" cents",live:1},
-    {k:"anyOct",t:"check",l:"Count any octave",live:1},
+    {adv:1,k:"tol",t:"range",l:"In tune within",min:10,max:100,step:5,f:v=>"±"+v+" cents",live:1},
+    {adv:1,k:"anyOct",t:"check",l:"Count any octave",live:1},
   ]],
 ];
 
@@ -438,7 +477,7 @@ function detect() {
   mic.an.getFloatTimeDomainData(mic.buf);
   const dec=ctx.sampleRate>=32000?2:1, n=mic.buf.length/dec|0, x=new Float32Array(n); let e=0;
   for (let i=0;i<n;i++) { let v=0; for (let k=0;k<dec;k++) v+=mic.buf[i*dec+k]; x[i]=v/dec; e+=x[i]*x[i]; }
-  const rms=Math.sqrt(e/n), hz=rms>.004?yin(x,ctx.sampleRate/dec):0;
+  const rms=Math.sqrt(e/n), hz=rms>.004?yin(x,ctx.sampleRate/dec):0; mic.rms=rms;
   let midi=null;
   if (hz) { mic.hist.push(69+12*Math.log2(hz/440)); if (mic.hist.length>3) mic.hist.shift(); midi=[...mic.hist].sort((a,b)=>a-b)[mic.hist.length>>1]; }
   else mic.hist.length=0;
@@ -629,9 +668,9 @@ function hud() {
 let lastDetect=0;
 function frame() {
   if (ctx) { const t=ctx.currentTime;
-    if (mic.on&&t-lastDetect>=.03) { const dt=Math.min(.08,t-lastDetect); lastDetect=t; listen(t,dt); if (RT.active) rtTick(t,dt); }
+    if (mic.on&&t-lastDetect>=.03) { const dt=Math.min(.08,t-lastDetect); lastDetect=t; listen(t,dt); if (RT.active) rtTick(t,dt); if (!$("intro").hidden) inTick(t,dt); }
     if (T.run) settle(t); }
-  if (!$("range").hidden) rtLive(); else if (!stage.hidden) { render(); hud(); }
+  if (!$("intro").hidden) inLive(); else if (!$("range").hidden) rtLive(); else if (!stage.hidden) { render(); hud(); }
   requestAnimationFrame(frame);
 }
 
@@ -694,8 +733,8 @@ function buildRangePanel(root) {
     <div class="rinfo"><span id="rTrain"></span><span id="rYours"></span></div>
     <div class="rgrid">
       <div class="ctl"><span class="lbl">Train part of your range</span>${seg("segPart",{low:"Low",mid:"Mid",high:"High",all:"All"})}</div>
-      <div class="ctl"><span class="lbl">Voice type</span>${seg("segVoice",{bass:"Bass",baritone:"Bari",tenor:"Tenor",alto:"Alto",soprano:"Sop"})}</div>
-      <div class="ctl"><span class="lbl">Clef</span>${seg("segClef",CLEF_NAMES)}</div>
+      <div class="ctl adv"><span class="lbl">Voice type</span>${seg("segVoice",{bass:"Bass",baritone:"Bari",tenor:"Tenor",alto:"Alto",soprano:"Sop"})}</div>
+      <div class="ctl adv"><span class="lbl">Clef</span>${seg("segClef",CLEF_NAMES)}</div>
       <div class="ctl"><span class="lbl">Find your range</span><button class="btn" id="testBtn" type="button">Test my range</button></div>
     </div>`;
   root.prepend(p);
@@ -802,15 +841,113 @@ function rtLive() {
   const lo=RT.active?(RT.lo??S.rangeLo):S.rangeLo, hi=RT.active?(RT.hi??S.rangeHi):S.rangeHi;
   drawKeys($("rtKeys"),{tLo:lo!=null&&hi!=null?lo:null,tHi:hi,mark:RT.active&&(RT.phase==="up"||RT.phase==="down")?RT.target:null,you:m});
 }
-function updateRangeBanner() { $("rangeBanner").hidden=S.rangeLo!=null; }
+function updateRangeBanner() {
+  const intro=!S.introDone; $("rangeBanner").hidden=!intro&&S.rangeLo!=null;
+  $("bannerTxt").innerHTML=intro?"<b>New here?</b> A two-minute walkthrough shows you how it works.":"<b>Next step:</b> find your range so the exercises fit your voice.";
+  $("bannerBtn").textContent=intro?"Start the walkthrough":"Test my range";
+}
 $("rtGo").onclick=()=>rtBegin(["up","down"]);
 $("rtTopBtn").onclick=()=>rtBegin(["up"]);
 $("rtBotBtn").onclick=()=>rtBegin(["down"]);
 $("rtSkip").onclick=()=>{ if (RT.phase==="up"||RT.phase==="down") rtEndDir(); };
 $("rtStop").onclick=rtStop;
-$("bannerBtn").onclick=()=>{ RT.back=""; location.hash="range"; };
+$("bannerBtn").onclick=()=>{ if (!S.introDone) location.hash="intro"; else { RT.back=""; location.hash="range"; } };
 updateRangeBanner(); rtUI();
 $("rtClose").onclick=()=>{ location.hash=RT.back; RT.back="setup"; };
+
+/* ---------- walkthrough ---------- */
+const PC_KEY=["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const IN={step:0,base:null,target:null,good:0,done:false,mute:0,humNote:null};
+const IN_STEPS=[
+  {t:"Welcome to Sightline", b:`<p>Sightline helps you sing notes you read on a staff.</p><p>In about two minutes you'll:</p>
+    <ul><li><b>check the app can hear you</b></li><li><b>match a few notes</b>, with help</li><li><b>try one slow, easy exercise</b></li></ul>
+    <p>Nothing moves or plays until you press a button. You'll need the microphone, and sound on.</p>`,
+   btns:[["Let's start",1,()=>inMic()]]},
+  {t:"Let the app hear you", live:"hear",
+   b:`<p>Hum, or sing "ahh", at any comfortable pitch. Hold it steady until the green bar fills.</p>`},
+  {t:"Match a note", live:"match", play:1,
+   b:`<p>Press <b>Play the note</b> and listen. Then sing it back.</p><p>The purple marker shows your voice. Get it into the green middle and hold it.</p>`},
+  {t:"Move up a step", live:"match", play:1, prompt:"↑2",
+   b:`<p>In an exercise, each note tells you how far to move from the last one.</p><p><b>↑2</b> means two half steps up, the gap between "do" and "re". Try singing it before you press Play.</p>`},
+  {t:"Now move down", live:"match", play:1, prompt:"↓3",
+   b:`<p><b>↓3</b> means three half steps down, a little more than the last move. Try it first, then press Play if you need to check.</p>`},
+  {t:"How an exercise works",
+   b:`<ul><li>Notes on the staff <b>slide toward the purple line</b>. Sing each note when it reaches the line.</li>
+    <li>Above the staff, <b>NEXT</b> shows the coming move and note name.</li>
+    <li>Your voice draws as a line. A note turns <b>green</b> when you hit it, <b>red</b> if you miss.</li>
+    <li>A <b>comma</b> on the staff is a breath. Rest there.</li>
+    <li>When you press Start you'll hear <b>a few clicks</b> to count you in. The guide plays each note too.</li></ul>
+    <p>Your first exercise is slow, with long notes and small steps, centred on the note you hummed. Change anything later in Settings.</p>`,
+   btns:[["Set up my first exercise",1,()=>inFinish(false)],["Find my full range first",0,()=>inFinish(true)]]},
+];
+async function inMic() {
+  audio();
+  if (await startMic()) inGo(1);
+  else { $("inBody").insertAdjacentHTML("beforeend",`<p style="color:var(--bad)">The microphone is blocked. Allow it for this site in your browser's site settings, then press Let's start again.</p>`); }
+}
+function inGo(i) {
+  const st=IN_STEPS[i]; Object.assign(IN,{step:i,good:0,done:false,mute:0,humNote:null});
+  if (st.live==="match") IN.target=i===2?IN.base:i===3?IN.base+2:IN.base-1;
+  $("inStep").textContent=`Step ${i+1} of ${IN_STEPS.length}`;
+  $("inTitle").textContent=st.t; $("inBody").innerHTML=st.b;
+  $("inLive").hidden=!st.live; $("inPrompt").hidden=!st.prompt; $("inPrompt").textContent=st.prompt||"";
+  $("inTLbl").textContent=st.live==="hear"?"HUM":"SING"; $("inTarget").textContent=st.live==="hear"?"any note":mName(IN.target);
+  $("inCoach").textContent=""; $("inCoach").className="coach";
+  inButtons(); scrollTo(0,0);
+}
+function inButtons() {
+  const st=IN_STEPS[IN.step], box=$("inBtns"); box.innerHTML="";
+  const add=(label,primary,fn,dis)=>{ const b=document.createElement("button"); b.className="btn"+(primary?" big":" ghost"); b.textContent=label; b.onclick=fn; if (dis) b.disabled=true; box.appendChild(b); };
+  if (st.btns) st.btns.forEach(([l,pr,fn])=>add(l,pr,fn));
+  if (st.play) add("Play the note",!IN.done,inPlay);
+  if (st.live) add(IN.done?"Next":"Next (sing it first)",IN.done,()=>inGo(IN.step+1),!IN.done);
+  if (st.live&&!IN.done&&IN.step>1) { const sk=document.createElement("button"); sk.className="btn ghost"; sk.textContent="Skip this one"; sk.onclick=()=>inGo(IN.step+1); box.appendChild(sk); }
+}
+function inPlay() { audio(); const t=ctx.currentTime+.05, d=1.1; voice(440*2**((IN.target-69)/12),t,d,.32); IN.mute=t+d+.12; IN.good=0; }
+function inTick(t,dt) {
+  const st=IN_STEPS[IN.step]; if (!st||!st.live||IN.done) return;
+  const m=mic.midi;
+  if (st.live==="hear") {
+    if (m!=null&&IN.humNote!=null&&Math.abs(m-IN.humNote)<=.6) IN.good+=dt; else { IN.good=Math.max(0,IN.good-dt*2); IN.humNote=m; }
+    if (IN.good>=1) { IN.base=Math.max(KLO+4,Math.min(KHI-4,Math.round(IN.humNote))); IN.done=true; pting(); inButtons();
+      $("inCoach").textContent=`Got it. I hear you clearly. That note is about ${mName(IN.base)}.`; $("inCoach").className="coach ok"; }
+    return;
+  }
+  if (t<IN.mute||m==null) { IN.good=Math.max(0,IN.good-dt); return; }
+  const c=inCents(m); if (Math.abs(c)<=50) IN.good+=dt; else IN.good=Math.max(0,IN.good-dt*1.5);
+  if (IN.good>=1) { IN.done=true; pting(); inButtons(); $("inCoach").textContent="That's a match!"; $("inCoach").className="coach ok"; }
+}
+const inCents=m=>{ let d=(m-IN.target)*100; if (S.anyOct) d=((d+600)%1200+1200)%1200-600; return d; };
+function inLive() {
+  const st=IN_STEPS[IN.step]; if (!st||!st.live) return;
+  const m=mic.on?mic.midi:null, rms=mic.rms||0;
+  $("inYou").textContent=m==null?"–":mName(Math.round(m));
+  $("inHold").style.width=Math.min(1,IN.good)*100+"%";
+  const mk=$("inMark");
+  if (st.live==="hear") { mk.hidden=false; mk.style.left=Math.min(96,4+rms*1800)+"%"; }
+  else if (m==null||(ctx&&ctx.currentTime<IN.mute)) mk.hidden=true;
+  else { mk.hidden=false; mk.style.left=(50+Math.max(-46,Math.min(46,inCents(m)/300*46)))+"%"; }
+  document.querySelector(".tunebar").classList.toggle("level",st.live==="hear");
+  drawKeys($("inKeys"),{mark:st.live==="match"?IN.target:null,you:m});
+  if (IN.done) return;
+  const co=$("inCoach"); co.className="coach";
+  if (ctx&&ctx.currentTime<IN.mute) co.textContent="Listen…";
+  else if (rms<.004) co.textContent=st.live==="hear"?"I can't hear you yet. Sing a little louder, or bring the phone closer.":"Sing a little louder, or bring the phone closer.";
+  else if (m==null) co.textContent="Almost. Hold one steady note, like a long \"ahh\".";
+  else if (st.live==="hear") co.textContent="Good. Keep holding that note…";
+  else { const c=inCents(m); co.textContent=Math.abs(c)<=15?"Right on. Hold it…":Math.abs(c)<=50?"Close. Hold it…":c<0?"Go higher ↑":"Go lower ↓"; if (Math.abs(c)<=50) co.className="coach ok"; }
+}
+function inFinish(range) {
+  const base=IN.base??60;
+  Object.assign(S,{bpm:50,ts:"4/4",len:"2",phrase:"4",breath:"4",pattern:"updown",step:"1",rand:0,guideVol:Math.max(S.guideVol,55),guideLen:60,
+    showInt:true,showName:true,clickVol:Math.max(S.clickVol,30),key:PC_KEY[base%12],deg:"1",clef:"auto",introDone:true});
+  if (S.rangeLo==null) { S.lo=Math.max(KLO,base-3); S.hi=Math.min(KHI,base+9); }
+  save(); rebuild(); rebuildSettings(); updateRangeBanner();
+  if (range) { RT.back=""; location.hash="range"; }
+  else { location.hash=""; say("Ready when you are. Press Start: you'll hear the count-in clicks, then the first note."); }
+}
+$("inSkip").onclick=()=>{ S.introDone=true; save(); updateRangeBanner(); location.hash=""; };
+$("walkBtn").onclick=()=>{ location.hash="intro"; };
 
 /* ---------- transport ---------- */
 function say(s) { $("msg").textContent=s; }
@@ -833,12 +970,18 @@ $("micBtn").onclick=async()=>{ if (mic.on) { if (!T.run) stopMic(); } else if (a
 document.addEventListener("visibilitychange",()=>{ if (document.hidden&&T.run) stop(); });
 const stage=document.querySelector(".stage");
 function route() {
-  const h=location.hash; $("setup").hidden=h!=="#setup"; $("range").hidden=h!=="#range"; stage.hidden=h==="#setup"||h==="#range";
+  const h=location.hash; $("setup").hidden=h!=="#setup"; $("range").hidden=h!=="#range"; $("intro").hidden=h!=="#intro"; stage.hidden=["#setup","#range","#intro"].includes(h);
+  if (h==="#intro"&&(IN.step===0||IN.left)) { IN.left=false; inGo(0); }
+  if (h!=="#intro") IN.left=true;
   if (h!=="#range"&&RT.active) rtStop();
   scrollTo(0,0); requestAnimationFrame(()=>{ if (!stage.hidden) size(); updateRangeUI(); });
 }
 $("setBtn").onclick=()=>{ location.hash="setup"; };
 $("doneBtn").onclick=()=>{ location.hash=""; };
+function level() { const all=S.allSettings===true; $("groups").classList.toggle("basic",!all); document.querySelectorAll("#segLevel button").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.v==="all")===all)); }
+document.querySelectorAll("#segLevel button").forEach(b=>b.onclick=()=>{ S.allSettings=b.dataset.v==="all"; save(); level(); });
+level();
+if (!S.introDone&&!location.hash) history.replaceState(null,"","#intro");
 addEventListener("hashchange",route); route();
 addEventListener("keydown",e=>{ if (e.code==="Space"&&!/SELECT|INPUT|BUTTON/.test(e.target.tagName)) { e.preventDefault(); $("go").click(); } });
 
@@ -863,7 +1006,7 @@ function buildControls() {
   for (const [title,items] of CONTROLS) {
     const p=document.createElement("section"); p.className="panel"; p.innerHTML=`<h2>${title}</h2>`;
     for (const c of items) {
-      const d=document.createElement("div"); d.className="ctl"; const id="c-"+c.k;
+      const d=document.createElement("div"); d.className="ctl"+(c.adv?" adv":""); const id="c-"+c.k;
       const changed=()=>{ save(); refresh.forEach(f=>f()); if (c.demo) { audio(); voice(220,ctx.currentTime+.03,.7,.3); } if (c.k==="bpm") setTempo(); if (!c.live) rebuild(); updateDrone(); };
       const L=typeof c.l==="function"?c.l():c.l, O=typeof c.o==="function"?c.o():c.o;
       if (c.t==="custom") { c.build(p); continue; }
@@ -885,6 +1028,7 @@ function buildControls() {
       }
       p.appendChild(d);
     }
+    if (items.every(c=>c.adv)) p.classList.add("adv");
     root.appendChild(p);
   }
 }
